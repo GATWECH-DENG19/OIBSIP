@@ -1,0 +1,193 @@
+import React, { useState } from "react";
+import { OrderSummaryCheckout } from "../components/OrderSummaryCheckout";
+import {
+  loadRazorpayCheckoutScript,
+  openRazorpayTestCheckout,
+} from "../services/razorpayCheckoutService";
+import {
+  CartSummaryItem,
+  CreateOrderApiResponse,
+  VerifyPaymentApiResponse,
+} from "../types/checkout";
+
+interface CheckoutPageProps {
+  apiBaseUrl: string;
+  authToken: string | null;
+  razorpayKeyId: string;
+  customerName?: string;
+  customerEmail?: string;
+  items: CartSummaryItem[];
+  onUpdateQuantity: (itemId: string, nextQuantity: number) => void;
+  onRemoveItem: (itemId: string) => void;
+  onOrderConfirmed: (orderId: string) => void;
+}
+
+async function parseJsonSafe<T>(response: Response): Promise<T | null> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+function stripTrailingSlashes(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
+export const CheckoutPage: React.FC<CheckoutPageProps> = ({
+  apiBaseUrl,
+  authToken,
+  razorpayKeyId,
+  customerName,
+  customerEmail,
+  items,
+  onUpdateQuantity,
+  onRemoveItem,
+  onOrderConfirmed,
+}) => {
+  const [deliveryAddress, setDeliveryAddress] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [confirmationMessage, setConfirmationMessage] = useState<string | null>(
+    null
+  );
+
+  const handlePayNow = async (): Promise<void> => {
+    if (isSubmitting) {
+      return;
+    }
+
+    setErrorMessage(null);
+    setConfirmationMessage(null);
+
+    if (!authToken) {
+      setErrorMessage(
+        "Please sign in via Login in the top header before placing an order."
+      );
+      return;
+    }
+
+    if (!deliveryAddress.trim()) {
+      setErrorMessage("Please enter a valid delivery address.");
+      return;
+    }
+
+    if (!items.length) {
+      setErrorMessage("Add at least one pizza to place an order.");
+      return;
+    }
+
+    if (!razorpayKeyId.trim()) {
+      setErrorMessage(
+        "Payment gateway is not configured (missing VITE_RAZORPAY_KEY_ID)."
+      );
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+
+      const scriptLoaded = await loadRazorpayCheckoutScript();
+      if (!scriptLoaded) {
+        throw new Error(
+          "Could not load Razorpay checkout script. Check your network connection."
+        );
+      }
+
+      const normalizedBase = stripTrailingSlashes(apiBaseUrl);
+      const createResponse = await fetch(`${normalizedBase}/api/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          deliveryAddress: deliveryAddress.trim(),
+          items: items.map((item) => ({
+            itemType: item.itemType,
+            title: item.title,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            ingredientIds: item.ingredientIds,
+            ...(item.customSelection
+              ? { customSelection: item.customSelection }
+              : {}),
+          })),
+        }),
+      });
+
+      const createdOrder = await parseJsonSafe<
+        CreateOrderApiResponse & { message?: string }
+      >(createResponse);
+
+      if (!createResponse.ok || !createdOrder || !createdOrder.orderId) {
+        throw new Error(
+          createdOrder?.message ??
+            `Failed to initialize order (HTTP ${createResponse.status}).`
+        );
+      }
+
+      const paymentPayload = await openRazorpayTestCheckout({
+        keyId: razorpayKeyId,
+        amountInSubunits: createdOrder.amountInSubunits,
+        currency: createdOrder.currency,
+        gatewayOrderId: createdOrder.gatewayOrderId,
+        customerName,
+        customerEmail,
+      });
+
+      const verifyResponse = await fetch(
+        `${normalizedBase}/api/orders/verify-payment`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({
+            orderId: createdOrder.orderId,
+            razorpayOrderId: paymentPayload.razorpay_order_id,
+            razorpayPaymentId: paymentPayload.razorpay_payment_id,
+            razorpaySignature: paymentPayload.razorpay_signature,
+          }),
+        }
+      );
+
+      const verifyResult =
+        await parseJsonSafe<VerifyPaymentApiResponse>(verifyResponse);
+
+      if (!verifyResponse.ok || !verifyResult || !verifyResult.verified) {
+        throw new Error(
+          verifyResult?.message ??
+            `Payment verification failed on server (HTTP ${verifyResponse.status}).`
+        );
+      }
+
+      setDeliveryAddress("");
+      setConfirmationMessage(
+        `Order #${createdOrder.orderId.slice(-6).toUpperCase()} confirmed! Payment status: ${verifyResult.paymentStatus}.`
+      );
+      onOrderConfirmed(createdOrder.orderId);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Checkout could not be completed."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <OrderSummaryCheckout
+      items={items}
+      deliveryAddress={deliveryAddress}
+      onDeliveryAddressChange={setDeliveryAddress}
+      onQuantityChange={onUpdateQuantity}
+      onRemoveItem={onRemoveItem}
+      onPayNow={handlePayNow}
+      isSubmitting={isSubmitting}
+      errorMessage={errorMessage}
+      confirmationMessage={confirmationMessage}
+    />
+  );
+};
