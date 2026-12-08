@@ -34,6 +34,31 @@ function stripTrailingSlashes(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+function resolveCheckoutBaseUrl(apiBaseUrl: string): string {
+  const explicit = stripTrailingSlashes(apiBaseUrl.trim());
+  if (explicit) {
+    return explicit;
+  }
+
+  if (typeof import.meta !== "undefined" && import.meta.env) {
+    const envUrl =
+      (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
+      (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+    if (envUrl) {
+      return stripTrailingSlashes(envUrl);
+    }
+    if (import.meta.env.DEV) {
+      return "http://localhost:5000";
+    }
+  }
+
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return stripTrailingSlashes(window.location.origin);
+  }
+
+  return "";
+}
+
 export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   apiBaseUrl,
   authToken,
@@ -94,7 +119,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         );
       }
 
-      const normalizedBase = stripTrailingSlashes(apiBaseUrl);
+      const normalizedBase = resolveCheckoutBaseUrl(apiBaseUrl);
       const createResponse = await fetch(`${normalizedBase}/api/orders`, {
         method: "POST",
         headers: {
