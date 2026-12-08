@@ -18,8 +18,19 @@ export class ApiClientError extends Error {
 }
 
 function resolveDefaultBaseUrl(): string {
-  if (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) {
-    return String(import.meta.env.VITE_API_BASE_URL);
+  if (typeof import.meta !== "undefined" && import.meta.env) {
+    const viteApiUrl =
+      (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
+      (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+    if (viteApiUrl) {
+      return viteApiUrl;
+    }
+    if (import.meta.env.DEV) {
+      return "http://localhost:5000";
+    }
+  }
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
   }
   return "";
 }
