@@ -26,6 +26,22 @@ const VALID_CATEGORIES = new Set<IngredientCategory>([
   "vegetable",
 ]);
 
+function resolveDefaultBaseUrl(): string {
+  const configured =
+    (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
+    (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+
+  if (import.meta.env.DEV) {
+    return "http://localhost:5000";
+  }
+
+  return typeof window !== "undefined" ? window.location.origin : "";
+}
+
 function resolveId(raw: RawCatalogIngredientDoc): string {
   if (typeof raw.id === "string" && raw.id.trim()) {
     return raw.id.trim();
@@ -75,8 +91,11 @@ function normalizeIngredient(
 export class InventoryApiClient {
   private readonly http: ApiClient;
 
-  constructor(baseUrl: string, authToken: string | null = null) {
-    this.http = new ApiClient(baseUrl, authToken);
+  constructor(
+    baseUrl: string = resolveDefaultBaseUrl(),
+    authToken: string | null = null
+  ) {
+    this.http = new ApiClient(baseUrl || resolveDefaultBaseUrl(), authToken);
   }
 
   public setAuthToken(token: string | null): void {
