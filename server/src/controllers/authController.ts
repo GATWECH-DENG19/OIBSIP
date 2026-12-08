@@ -21,6 +21,14 @@ function signAccessToken(userId: string, role: string): string {
   return jwt.sign({ userId, role }, secret, { expiresIn: "7d" });
 }
 
+function shouldSkipEmailVerification(): boolean {
+  const isProd = (process.env.NODE_ENV ?? "development") === "production";
+  if (!isProd) {
+    return true;
+  }
+  return (process.env.SKIP_EMAIL_VERIFICATION ?? "").toLowerCase() === "true";
+}
+
 export async function registerUser(req: Request, res: Response): Promise<void> {
   try {
     const { name, email, password } = req.body as {
@@ -56,26 +64,26 @@ export async function registerUser(req: Request, res: Response): Promise<void> {
 
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
     const verificationToken = crypto.randomBytes(24).toString("hex");
-    const isDev = (process.env.NODE_ENV ?? "development") !== "production";
+    const autoVerify = shouldSkipEmailVerification();
 
     const user = await User.create({
       name: trimmedName,
       email: normalizedEmail,
       passwordHash,
       role: USER_ROLES.USER,
-      isEmailVerified: isDev,
-      emailVerificationToken: isDev
+      isEmailVerified: autoVerify,
+      emailVerificationToken: autoVerify
         ? undefined
         : hashToken(verificationToken),
     });
 
     // TODO: Dispatch verification email with `verificationToken` via Mailer service
     res.status(201).json({
-      message: isDev
-        ? "Registration successful (auto-verified in non-production mode)."
+      message: autoVerify
+        ? "Registration successful. You can log in now."
         : "Registration successful. Please verify your email address.",
       userId: user._id.toString(),
-      ...(isDev ? { verificationToken } : {}),
+      ...(!autoVerify ? { requiresEmailVerification: true } : {}),
     });
   } catch (error) {
     console.error("registerUser error:", error);
@@ -143,8 +151,7 @@ export async function loginAccount(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const enforceEmailVerification =
-      (process.env.NODE_ENV ?? "development") === "production";
+    const enforceEmailVerification = !shouldSkipEmailVerification();
 
     if (
       enforceEmailVerification &&
