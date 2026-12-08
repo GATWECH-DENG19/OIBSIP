@@ -41,8 +41,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const isBusy = isLoading || busyId !== null;
 
-  const handleSaveItem: typeof saveInventoryItem = async (itemId, payload) => {
-    const updated = await saveInventoryItem(itemId, payload);
+  const handleSaveItem: typeof saveInventoryItem = async (
+    itemId,
+    quantity,
+    lowStockThreshold
+  ) => {
+    const updated = await saveInventoryItem(itemId, quantity, lowStockThreshold);
     onDataChanged?.();
     return updated;
   };
