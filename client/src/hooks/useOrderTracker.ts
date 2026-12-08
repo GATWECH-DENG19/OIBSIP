@@ -48,7 +48,7 @@ function normalizeOrders(rawList: RawOrderPayload[] | undefined): TrackedOrder[]
       items: Array.isArray(item.items) ? item.items : [],
       totalAmount: typeof item.totalAmount === "number" ? item.totalAmount : 0,
       status: (item.status ?? "Order Received") as OrderLifecycleStatus,
-      paymentStatus: item.paymentStatus ?? "pending",
+      paymentStatus: item.paymentStatus ?? "Pending",
       createdAt: item.createdAt ?? new Date().toISOString(),
       updatedAt: item.updatedAt ?? new Date().toISOString(),
     };

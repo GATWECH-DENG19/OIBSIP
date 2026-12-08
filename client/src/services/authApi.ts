@@ -1,5 +1,5 @@
 import {
-  AuthUser,
+  AuthenticatedUser,
   LoginSuccessResponse,
   MessageApiResponse,
 } from "../types/auth";
@@ -8,7 +8,7 @@ import { ApiClient } from "./apiClient";
 interface RawLoginResponse {
   token?: unknown;
   accessToken?: unknown;
-  user?: Partial<AuthUser> & { _id?: unknown };
+  user?: Partial<AuthenticatedUser> & { _id?: unknown };
 }
 
 function normalizeEmail(email: string): string {
@@ -44,7 +44,7 @@ function normalizeLoginResponse(raw: RawLoginResponse | null | undefined): Login
           ? rawUser.name.trim()
           : rawUser.email,
       email: normalizeEmail(rawUser.email),
-      role: rawUser.role === "admin" ? "admin" : "customer",
+      role: rawUser.role === "admin" ? "admin" : "user",
     },
   };
 }
