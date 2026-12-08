@@ -17,12 +17,33 @@ import {
 
 const SESSION_STORAGE_KEY = "pizzapulse_auth_session";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000";
+function resolveApiBaseUrl(): string {
+  const configured =
+    (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
+    (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
 
-const WS_BASE_URL =
-  import.meta.env.VITE_WS_BASE_URL ??
-  API_BASE_URL.replace(/^http:\/\//i, "ws://").replace(/^https:\/\//i, "wss://");
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+
+  if (import.meta.env.DEV) {
+    return "http://localhost:5000";
+  }
+
+  return typeof window !== "undefined" ? window.location.origin : "";
+}
+
+function resolveWsBaseUrl(apiBase: string): string {
+  const configuredWs = (import.meta.env.VITE_WS_BASE_URL as string | undefined)?.trim();
+  if (configuredWs) {
+    return configuredWs.replace(/\/+$/, "");
+  }
+  return apiBase.replace(/^https:\/\//i, "wss://").replace(/^http:\/\//i, "ws://");
+}
+
+const API_BASE_URL = resolveApiBaseUrl();
+
+const WS_BASE_URL = resolveWsBaseUrl(API_BASE_URL);
 
 const RAZORPAY_KEY_ID =
   import.meta.env.VITE_RAZORPAY_KEY_ID ?? "rzp_test_placeholder_key";
