@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { OrderLifecycleStatus, TrackedOrder } from "../types/pizza";
 
 interface UseOrderTrackerOptions {
-  apiBaseUrl: string;
-  wsBaseUrl: string;
+  apiBaseUrl?: string;
+  wsBaseUrl?: string;
   authToken: string | null;
   pollIntervalMs?: number;
 }
@@ -48,7 +48,7 @@ function normalizeOrders(rawList: RawOrderPayload[] | undefined): TrackedOrder[]
       items: Array.isArray(item.items) ? item.items : [],
       totalAmount: typeof item.totalAmount === "number" ? item.totalAmount : 0,
       status: (item.status ?? "Order Received") as OrderLifecycleStatus,
-      paymentStatus: item.paymentStatus ?? "Pending",
+      paymentStatus: item.paymentStatus ?? "pending",
       createdAt: item.createdAt ?? new Date().toISOString(),
       updatedAt: item.updatedAt ?? new Date().toISOString(),
     };
@@ -59,11 +59,34 @@ function stripTrailingSlashes(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+function getDefaultApiBaseUrl(): string {
+  const envUrl = import.meta.env.VITE_API_URL as string | undefined;
+  if (envUrl && envUrl.trim().length > 0) {
+    return stripTrailingSlashes(envUrl.trim());
+  }
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return stripTrailingSlashes(window.location.origin);
+  }
+  return "";
+}
+
 function toWebSocketBase(url: string): string {
   const cleaned = stripTrailingSlashes(url);
-  return cleaned
-    .replace(/^https:\/\//i, "wss://")
-    .replace(/^http:\/\//i, "ws://");
+  if (/^wss?:\/\//i.test(cleaned)) {
+    return cleaned;
+  }
+  if (/^https?:\/\//i.test(cleaned)) {
+    return cleaned
+      .replace(/^https:\/\//i, "wss://")
+      .replace(/^http:\/\//i, "ws://");
+  }
+  if (typeof window !== "undefined" && window.location?.origin) {
+    const originWs = window.location.origin
+      .replace(/^https:\/\//i, "wss://")
+      .replace(/^http:\/\//i, "ws://");
+    return cleaned ? `${originWs}/${cleaned.replace(/^\/+/, "")}` : originWs;
+  }
+  return cleaned;
 }
 
 export function useOrderTracker({
@@ -82,6 +105,11 @@ export function useOrderTracker({
   const wsRef = useRef<WebSocket | null>(null);
   const requestSeqRef = useRef<number>(0);
   const isMountedRef = useRef<boolean>(true);
+
+  const resolvedApiBase = stripTrailingSlashes(
+    apiBaseUrl?.trim() || getDefaultApiBaseUrl()
+  );
+  const resolvedWsBase = wsBaseUrl?.trim() || resolvedApiBase;
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -102,14 +130,12 @@ export function useOrderTracker({
       return;
     }
 
-    const baseUrl = stripTrailingSlashes(apiBaseUrl);
-
     try {
       if (isMountedRef.current) {
         setIsLoading(true);
       }
 
-      const response = await fetch(`${baseUrl}/api/orders`, {
+      const response = await fetch(`${resolvedApiBase}/api/orders`, {
         headers: {
           Authorization: `Bearer ${authToken}`,
         },
@@ -141,7 +167,7 @@ export function useOrderTracker({
         setIsLoading(false);
       }
     }
-  }, [apiBaseUrl, authToken]);
+  }, [resolvedApiBase, authToken]);
 
   useEffect(() => {
     if (!authToken) {
@@ -153,7 +179,7 @@ export function useOrderTracker({
 
     void fetchOrders();
 
-    const socketBase = toWebSocketBase(wsBaseUrl);
+    const socketBase = toWebSocketBase(resolvedWsBase);
     const wsUrl = `${socketBase}/ws/orders?token=${encodeURIComponent(
       authToken
     )}`;
@@ -227,7 +253,7 @@ export function useOrderTracker({
         wsRef.current = null;
       }
     };
-  }, [authToken, fetchOrders, pollIntervalMs, wsBaseUrl]);
+  }, [authToken, fetchOrders, pollIntervalMs, resolvedWsBase]);
 
   return {
     orders,
