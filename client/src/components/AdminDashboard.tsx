@@ -1,5 +1,6 @@
 import React from "react";
 import { useAdminDashboard } from "../hooks/useAdminDashboard";
+import { useLocalization } from "../localization/LocalizationProvider";
 import { AdminInventoryPanel } from "./AdminInventoryPanel";
 import { AdminOrdersPanel } from "./AdminOrdersPanel";
 
@@ -14,6 +15,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   authToken,
   onDataChanged,
 }) => {
+  const { t } = useLocalization();
   const {
     inventory,
     orders,
@@ -29,11 +31,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   if (!authToken) {
     return (
-      <section aria-label="Admin Access Required" className="admin-dashboard">
-        <h2>Admin Operations Dashboard</h2>
+      <section
+        aria-label={t("Admin Access Required")}
+        className="admin-dashboard"
+        data-reveal
+      >
+        <h2>{t("Admin Operations Dashboard")}</h2>
         <p>
-          Please sign in with an administrator account to manage PizzaPulse
-          inventory and orders.
+          {t(
+            "Please sign in with an administrator account to manage PizzaPulse inventory and orders."
+          )}
         </p>
       </section>
     );
@@ -61,13 +68,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   return (
-    <section aria-label="Admin Dashboard" className="admin-dashboard">
+    <section
+      aria-label={t("Admin Dashboard")}
+      className="admin-dashboard"
+      data-reveal
+    >
       <header className="admin-dashboard__header">
         <div>
-          <h2>Admin Operations Dashboard</h2>
+          <h2>{t("Admin Operations Dashboard")}</h2>
           <p>
-            Low-stock ingredients: <strong>{lowStockItems.length}</strong> below
-            threshold
+            {t("Low-stock ingredients:")}{" "}
+            <strong>{lowStockItems.length}</strong> {t("below threshold")}
           </p>
         </div>
         <button
@@ -76,13 +87,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={() => void refresh()}
           disabled={isBusy}
         >
-          {isLoading ? "Refreshing..." : "Refresh Data"}
+          {isLoading ? t("Refreshing...") : t("Refresh Data")}
         </button>
       </header>
 
       {lowStockItems.length > 0 && (
         <div role="status" aria-live="polite" className="admin-dashboard__alert">
-          Low stock warning:{" "}
+          {t("Low stock warning:")}{" "}
           {lowStockItems
             .map(
               (item) =>
@@ -110,7 +121,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {isLoading && inventory.length === 0 && orders.length === 0 ? (
         <p role="status" className="admin-dashboard__loading">
-          Loading inventory and orders...
+          {t("Loading inventory and orders...")}
         </p>
       ) : (
         <div className="admin-dashboard__grid">

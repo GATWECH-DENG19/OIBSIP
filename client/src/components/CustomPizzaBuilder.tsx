@@ -1,15 +1,20 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   CustomPizzaBuilder as PizzaBuilderEngine,
   PizzaDraftMemento,
 } from "../patterns/pizzaBuilder";
 import { CustomPizzaSelection, IngredientOption } from "../types/pizza";
+import { useLocalization } from "../localization/LocalizationProvider";
 
 interface CustomPizzaBuilderProps {
   bases: IngredientOption[];
   sauces: IngredientOption[];
   cheeses: IngredientOption[];
   vegetables: IngredientOption[];
+  isCatalogLoading: boolean;
+  isCatalogPreview: boolean;
+  catalogError: string | null;
+  onRetryCatalog: () => void;
   onConfirmSelection: (payload: {
     selection: CustomPizzaSelection;
     unitPrice: number;
@@ -64,8 +69,13 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
   sauces,
   cheeses,
   vegetables,
+  isCatalogLoading,
+  isCatalogPreview,
+  catalogError,
+  onRetryCatalog,
   onConfirmSelection,
 }) => {
+  const { t } = useLocalization();
   const builderRef = useRef<PizzaBuilderEngine>(new PizzaBuilderEngine());
   const [draft, setDraft] = useState<CustomPizzaSelection>(() =>
     builderRef.current.getDraft()
@@ -75,6 +85,14 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
   );
   const [validationError, setValidationError] = useState<string | null>(null);
   const [addedNotice, setAddedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    builderRef.current.reset();
+    setDraft(builderRef.current.getDraft());
+    setSavedMemento(null);
+    setValidationError(null);
+    setAddedNotice(null);
+  }, [isCatalogPreview]);
 
   const optionMap = useMemo(() => {
     const map = new Map<string, IngredientOption>();
@@ -88,6 +106,25 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
     () => computeSelectionPrice(draft, optionMap),
     [draft, optionMap]
   );
+  const hasIngredientOptions = Boolean(
+    bases.length || sauces.length || cheeses.length || vegetables.length
+  );
+  const getSelectionLabel = (id: string | null, emptyLabel: string) =>
+    id ? optionMap.get(id)?.name ?? "Unavailable" : emptyLabel;
+  const renderEmptyOptions = (items: IngredientOption[], label: string) =>
+    items.length ? null : (
+      <p className="pizza-builder__empty-state">
+        {isCatalogLoading
+          ? t("Loading {ingredient} options...").replace(
+              "{ingredient}",
+              t(label)
+            )
+          : t("No {ingredient} options are currently available.").replace(
+              "{ingredient}",
+              t(label)
+            )}
+      </p>
+    );
 
   const syncDraft = () => {
     setValidationError(null);
@@ -136,7 +173,7 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
     setSavedMemento(memento);
     setValidationError(null);
     setAddedNotice(
-      `Snapshot saved at ${formatSnapshotLabel(memento.savedAt)}.`
+      `${t("Snapshot saved at")} ${formatSnapshotLabel(memento.savedAt)}.`
     );
   };
 
@@ -156,6 +193,15 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
   };
 
   const handleProceedToSummary = () => {
+    if (isCatalogPreview) {
+      setValidationError(
+        t(
+          "Preview ingredients cannot be ordered. Refresh after the live inventory is available."
+        )
+      );
+      return;
+    }
+
     try {
       const built = builderRef.current.build();
       const ingredientIds = [
@@ -186,22 +232,28 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
     } catch (err) {
       setAddedNotice(null);
       setValidationError(
-        err instanceof Error ? err.message : "Incomplete pizza configuration."
+        err instanceof Error
+          ? err.message
+          : t("Incomplete pizza configuration.")
       );
     }
   };
 
   return (
-    <section aria-label="Custom Pizza Builder" className="pizza-builder">
+    <section
+      aria-label={t("Custom Pizza Builder")}
+      className="pizza-builder"
+      data-reveal
+    >
       <header className="pizza-builder__header">
-        <h2>Build Your Custom Pizza</h2>
+        <h2>{t("Build Your Custom Pizza")}</h2>
         <div className="pizza-builder__memento-actions">
           <button
             type="button"
             className="btn-secondary"
             onClick={handleSaveSnapshot}
           >
-            Save Draft Snapshot
+            {t("Save Draft Snapshot")}
           </button>
           <button
             type="button"
@@ -209,14 +261,53 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
             onClick={handleRestoreSnapshot}
             disabled={!savedMemento}
           >
-            Restore Draft{" "}
+            {t("Restore Draft")}{" "}
             {savedMemento ? `(${formatSnapshotLabel(savedMemento.savedAt)})` : ""}
           </button>
           <button type="button" className="btn-secondary" onClick={handleReset}>
-            Clear
+            {t("Clear")}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={onRetryCatalog}
+            disabled={isCatalogLoading}
+          >
+            {isCatalogLoading ? t("Refreshing...") : t("Refresh Ingredients")}
           </button>
         </div>
       </header>
+
+      {catalogError && isCatalogPreview && (
+        <p role="status" className="pizza-builder__catalog-status">
+          {t(
+            "Live inventory is unavailable ({error}). These preview choices are for designing only; refresh the catalog to place an order."
+          ).replace("{error}", catalogError)}
+        </p>
+      )}
+
+      {catalogError && !isCatalogPreview && (
+        <p role="alert" className="pizza-builder__error">
+          {t("Ingredient options could not be loaded:")} {catalogError}
+        </p>
+      )}
+
+      {isCatalogLoading && (
+        <p role="status" className="pizza-builder__catalog-status">
+          {t("Loading ingredient options...")}
+        </p>
+      )}
+
+      {!isCatalogLoading &&
+        !hasIngredientOptions &&
+        !catalogError &&
+        !isCatalogPreview && (
+        <p role="status" className="pizza-builder__catalog-status">
+          {t(
+            "No ingredients are available yet. Refresh the catalog to try again."
+          )}
+        </p>
+      )}
 
       {validationError && (
         <p role="alert" className="pizza-builder__error">
@@ -230,8 +321,15 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
         </p>
       )}
 
-      <div className="pizza-builder__step">
-        <h3>Step 1: Choose a Base</h3>
+      <details className="pizza-builder__step" open>
+        <summary className="pizza-builder__step-summary">
+          <span className="pizza-builder__step-title">
+            {t("Step 1: Choose a Base")}
+          </span>
+          <span className="pizza-builder__step-selection">
+            {getSelectionLabel(draft.baseId, t("Choose one"))}
+          </span>
+        </summary>
         <div className="pizza-builder__options">
           {bases.map((base) => {
             const outOfStock = base.quantityAvailable <= 0;
@@ -249,15 +347,23 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
               >
                 <span>{base.name}</span>
                 <span>+{formatEtb(base.unitPrice)}</span>
-                {outOfStock ? <span>Out of Stock</span> : null}
+                {outOfStock ? <span>{t("Out of Stock")}</span> : null}
               </button>
             );
           })}
         </div>
-      </div>
+        {renderEmptyOptions(bases, "base")}
+      </details>
 
-      <div className="pizza-builder__step">
-        <h3>Step 2: Choose a Sauce</h3>
+      <details className="pizza-builder__step" open>
+        <summary className="pizza-builder__step-summary">
+          <span className="pizza-builder__step-title">
+            {t("Step 2: Choose a Sauce")}
+          </span>
+          <span className="pizza-builder__step-selection">
+            {getSelectionLabel(draft.sauceId, t("Choose one"))}
+          </span>
+        </summary>
         <div className="pizza-builder__options">
           {sauces.map((sauce) => {
             const outOfStock = sauce.quantityAvailable <= 0;
@@ -275,15 +381,23 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
               >
                 <span>{sauce.name}</span>
                 <span>+{formatEtb(sauce.unitPrice)}</span>
-                {outOfStock ? <span>Out of Stock</span> : null}
+                {outOfStock ? <span>{t("Out of Stock")}</span> : null}
               </button>
             );
           })}
         </div>
-      </div>
+        {renderEmptyOptions(sauces, "sauce")}
+      </details>
 
-      <div className="pizza-builder__step">
-        <h3>Step 3: Choose Cheese</h3>
+      <details className="pizza-builder__step" open>
+        <summary className="pizza-builder__step-summary">
+          <span className="pizza-builder__step-title">
+            {t("Step 3: Choose Cheese")}
+          </span>
+          <span className="pizza-builder__step-selection">
+            {getSelectionLabel(draft.cheeseId, t("Choose one"))}
+          </span>
+        </summary>
         <div className="pizza-builder__options">
           {cheeses.map((cheese) => {
             const outOfStock = cheese.quantityAvailable <= 0;
@@ -301,15 +415,28 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
               >
                 <span>{cheese.name}</span>
                 <span>+{formatEtb(cheese.unitPrice)}</span>
-                {outOfStock ? <span>Out of Stock</span> : null}
+                {outOfStock ? <span>{t("Out of Stock")}</span> : null}
               </button>
             );
           })}
         </div>
-      </div>
+        {renderEmptyOptions(cheeses, "cheese")}
+      </details>
 
-      <div className="pizza-builder__step">
-        <h3>Step 4: Choose Vegetables</h3>
+      <details className="pizza-builder__step" open>
+        <summary className="pizza-builder__step-summary">
+          <span className="pizza-builder__step-title">
+            {t("Step 4: Choose Vegetables")}
+          </span>
+          <span className="pizza-builder__step-selection">
+            {draft.vegetableIds.length
+              ? t("{count} selected").replace(
+                  "{count}",
+                  String(draft.vegetableIds.length)
+                )
+              : t("Optional")}
+          </span>
+        </summary>
         <div className="pizza-builder__options">
           {vegetables.map((veg) => {
             const outOfStock = veg.quantityAvailable <= 0;
@@ -327,19 +454,42 @@ export const CustomPizzaBuilder: React.FC<CustomPizzaBuilderProps> = ({
               >
                 <span>{veg.name}</span>
                 <span>+{formatEtb(veg.unitPrice)}</span>
-                {outOfStock ? <span>Out of Stock</span> : null}
+                {outOfStock ? <span>{t("Out of Stock")}</span> : null}
               </button>
             );
           })}
         </div>
-      </div>
+        {renderEmptyOptions(vegetables, "vegetable")}
+      </details>
 
       <footer className="pizza-builder__footer">
-        <strong>Configured Pizza Price: {formatEtb(unitPrice)}</strong>
-        <button type="button" onClick={handleProceedToSummary}>
-          Add to Order Summary
+        <strong>
+          {t("Configured Pizza Price:")} {formatEtb(unitPrice)}
+        </strong>
+        <button
+          type="button"
+          onClick={handleProceedToSummary}
+          disabled={isCatalogPreview}
+          aria-describedby={
+            isCatalogPreview ? "pizza-builder-preview-note" : undefined
+          }
+        >
+          {isCatalogPreview
+            ? t("Live Inventory Required")
+            : t("Add to Order Summary")}
         </button>
       </footer>
+      {isCatalogPreview && (
+        <p
+          id="pizza-builder-preview-note"
+          className="pizza-builder__catalog-status"
+          role="status"
+        >
+          {t(
+            "Your selections and preview price update as you build. Ordering will unlock when live inventory is connected."
+          )}
+        </p>
+      )}
     </section>
   );
 };

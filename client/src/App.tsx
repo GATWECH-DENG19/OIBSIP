@@ -1,10 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useRef,
+} from "react";
 import { AdminDashboard } from "./components/AdminDashboard";
+import { AssistantWidget } from "./components/AssistantWidget";
 import { AuthPanel } from "./components/AuthPanel";
 import { CustomPizzaBuilder } from "./components/CustomPizzaBuilder";
+import { LanguageSelector } from "./components/LanguageSelector";
 import { LiveOrderTracker } from "./components/LiveOrderTracker";
+import { StorefrontFooter } from "./components/StorefrontFooter";
+import { PREVIEW_INGREDIENTS } from "./data/previewIngredients";
 import { PRESET_PIZZA_TEMPLATES } from "./data/presetPizzas";
 import { useOrderTracker } from "./hooks/useOrderTracker";
+import { useLocalization } from "./localization/LocalizationProvider";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { InventoryApiClient } from "./services/inventory";
 import { LoginSuccessResponse } from "./types/auth";
@@ -41,7 +53,7 @@ function resolveWsBaseUrl(apiBase: string): string {
   return apiBase.replace(/^https:\/\//i, "wss://").replace(/^http:\/\//i, "ws://");
 }
 
-const API_BASE_URL = resolveApiBaseUrl();
+export const API_BASE_URL = resolveApiBaseUrl();
 
 const WS_BASE_URL = resolveWsBaseUrl(API_BASE_URL);
 
@@ -174,6 +186,7 @@ function createItemId(prefix: string): string {
 }
 
 export const App: React.FC = () => {
+  const { t } = useLocalization();
   const [session, setSession] = useState<LoginSuccessResponse | null>(() =>
     readSavedSession()
   );
@@ -182,6 +195,8 @@ export const App: React.FC = () => {
     useState<FulfillmentMode>("Delivery");
   const [showAuthDrawer, setShowAuthDrawer] = useState(false);
   const [showAllBestSellers, setShowAllBestSellers] = useState(true);
+  const [isScrollingUp, setIsScrollingUp] = useState(false);
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [cardConfig, setCardConfig] = useState<
     Record<string, { size: PizzaSize; crust: PizzaCrust; qty: number }>
@@ -189,7 +204,108 @@ export const App: React.FC = () => {
 
   const [ingredients, setIngredients] = useState<IngredientOption[]>([]);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [isCatalogLoading, setIsCatalogLoading] = useState(false);
+  const [isCatalogPreview, setIsCatalogPreview] = useState(false);
   const [cartItems, setCartItems] = useState<CartSummaryItem[]>([]);
+  const headerMenuRef = useRef<HTMLDivElement>(null);
+  const headerMenuButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    let previousScrollY = window.scrollY;
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      const scrollingUp = currentScrollY > 12 && currentScrollY < previousScrollY;
+      setIsScrollingUp((previous) =>
+        previous === scrollingUp ? previous : scrollingUp
+      );
+      previousScrollY = currentScrollY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!isHeaderMenuOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !headerMenuRef.current?.contains(event.target)
+      ) {
+        setIsHeaderMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsHeaderMenuOpen(false);
+        headerMenuButtonRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isHeaderMenuOpen]);
+
+  useLayoutEffect(() => {
+    if (typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const revealObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            entry.target.classList.remove("reveal-pending");
+            revealObserver.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08, rootMargin: "0px 0px -36px 0px" }
+    );
+
+    const observeRevealElements = (node: ParentNode) => {
+      if (
+        node instanceof Element &&
+        node.matches("[data-reveal]") &&
+        !node.classList.contains("is-visible")
+      ) {
+        node.classList.add("reveal-pending");
+        revealObserver.observe(node);
+      }
+
+      node.querySelectorAll("[data-reveal]").forEach((element) => {
+        if (!element.classList.contains("is-visible")) {
+          element.classList.add("reveal-pending");
+          revealObserver.observe(element);
+        }
+      });
+    };
+
+    observeRevealElements(document);
+    const mutationObserver = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (node instanceof Element) {
+            observeRevealElements(node);
+          }
+        });
+      });
+    });
+    mutationObserver.observe(document.body, { childList: true, subtree: true });
+
+    return () => {
+      mutationObserver.disconnect();
+      revealObserver.disconnect();
+    };
+  }, []);
 
   const authToken = session?.token ?? null;
   const isAdmin = session?.user.role === "admin";
@@ -212,6 +328,7 @@ export const App: React.FC = () => {
   });
 
   const loadIngredients = useCallback(async () => {
+    setIsCatalogLoading(true);
     try {
       setCatalogError(null);
       const items = await inventoryClient.getIngredients();
@@ -223,10 +340,14 @@ export const App: React.FC = () => {
         quantityAvailable: item.inStock ? 25 : 0,
       }));
       setIngredients(mapped);
+      setIsCatalogPreview(false);
     } catch (err) {
       setCatalogError(
         err instanceof Error ? err.message : "Could not fetch pizza catalog."
       );
+      setIsCatalogPreview(true);
+    } finally {
+      setIsCatalogLoading(false);
     }
   }, [inventoryClient]);
 
@@ -255,6 +376,25 @@ export const App: React.FC = () => {
   const vegetables = useMemo(
     () => ingredients.filter((item) => item.category === "vegetable"),
     [ingredients]
+  );
+  const builderIngredients = isCatalogPreview
+    ? PREVIEW_INGREDIENTS
+    : ingredients;
+  const builderBases = useMemo(
+    () => builderIngredients.filter((item) => item.category === "base"),
+    [builderIngredients]
+  );
+  const builderSauces = useMemo(
+    () => builderIngredients.filter((item) => item.category === "sauce"),
+    [builderIngredients]
+  );
+  const builderCheeses = useMemo(
+    () => builderIngredients.filter((item) => item.category === "cheese"),
+    [builderIngredients]
+  );
+  const builderVegetables = useMemo(
+    () => builderIngredients.filter((item) => item.category === "vegetable"),
+    [builderIngredients]
   );
 
   const handleAuthenticated = (nextSession: LoginSuccessResponse) => {
@@ -401,43 +541,61 @@ export const App: React.FC = () => {
     ? BEST_SELLER_PIZZAS
     : BEST_SELLER_PIZZAS.slice(0, 4);
 
+  const toggleAuthDrawer = () => {
+    setShowAuthDrawer((previous) => !previous);
+    setIsHeaderMenuOpen(false);
+  };
+
+  const chooseFulfillmentMode = (mode: FulfillmentMode) => {
+    setFulfillmentMode(mode);
+    setIsHeaderMenuOpen(false);
+  };
+
   return (
     <div>
       {/* Top Storefront Navbar */}
-      <header className="pp-header">
+      <header
+        className={`pp-header${isScrollingUp ? " pp-header--scrolled" : ""}`}
+      >
         <div className="pp-header__top">
           <div className="pp-header__brand-group">
             <button
               type="button"
               className="pp-logo"
-              onClick={() => setActiveTab("menu")}
+              onClick={() => {
+                setActiveTab("menu");
+                setIsHeaderMenuOpen(false);
+              }}
             >
               PizzaPulse
             </button>
+          </div>
 
-            <div
-              className="pp-mode-switch"
-              role="group"
-              aria-label="Order Mode"
+          <div
+            className="pp-mode-switch pp-mode-switch--desktop"
+            role="group"
+            aria-label={t("Order Mode")}
+          >
+            <button
+              type="button"
+              aria-pressed={fulfillmentMode === "Delivery"}
+              onClick={() => chooseFulfillmentMode("Delivery")}
             >
-              <button
-                type="button"
-                aria-pressed={fulfillmentMode === "Delivery"}
-                onClick={() => setFulfillmentMode("Delivery")}
-              >
-                Delivery
-              </button>
-              <button
-                type="button"
-                aria-pressed={fulfillmentMode === "Pickup"}
-                onClick={() => setFulfillmentMode("Pickup")}
-              >
-                Pickup
-              </button>
-            </div>
+              {t("Delivery")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={fulfillmentMode === "Pickup"}
+              onClick={() => chooseFulfillmentMode("Pickup")}
+            >
+              {t("Pickup")}
+            </button>
           </div>
 
           <div className="pp-header__actions">
+            <div className="pp-header__language">
+              <LanguageSelector />
+            </div>
             <button
               type="button"
               className="pp-cart-btn"
@@ -448,42 +606,97 @@ export const App: React.FC = () => {
                   ?.scrollIntoView({ behavior: "smooth" });
               }}
             >
-              Cart ({cartItems.reduce((sum, item) => sum + item.quantity, 0)})
+              {t("Cart ({count})").replace(
+                "{count}",
+                String(
+                  cartItems.reduce((sum, item) => sum + item.quantity, 0)
+                )
+              )}
             </button>
 
-            {session ? (
+            <button
+              type="button"
+              className="pp-header__account-btn"
+              onClick={toggleAuthDrawer}
+            >
+              {session ? session.user.name : t("Login")}
+            </button>
+
+            <div className="pp-header-overflow" ref={headerMenuRef}>
               <button
                 type="button"
-                onClick={() => setShowAuthDrawer((prev) => !prev)}
+                className="pp-header-overflow__trigger"
+                aria-label={t("More account and order options")}
+                aria-expanded={isHeaderMenuOpen}
+                aria-controls="pp-header-overflow-menu"
+                onClick={() => setIsHeaderMenuOpen((open) => !open)}
+                ref={headerMenuButtonRef}
               >
-                {session.user.name}
+                <span aria-hidden="true">⋯</span>
               </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowAuthDrawer((prev) => !prev)}
+              <div
+                id="pp-header-overflow-menu"
+                className="pp-header-overflow__menu"
+                hidden={!isHeaderMenuOpen}
               >
-                Login
-              </button>
-            )}
+                <div className="pp-header-overflow__mode">
+                  <span className="pp-header-overflow__label">
+                    {t("Order mode")}
+                  </span>
+                  <div
+                    className="pp-mode-switch pp-mode-switch--compact"
+                    role="group"
+                    aria-label={t("Order Mode")}
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={fulfillmentMode === "Delivery"}
+                      onClick={() => chooseFulfillmentMode("Delivery")}
+                    >
+                      {t("Delivery")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={fulfillmentMode === "Pickup"}
+                      onClick={() => chooseFulfillmentMode("Pickup")}
+                    >
+                      {t("Pickup")}
+                    </button>
+                  </div>
+                </div>
+                <div className="pp-header-overflow__language">
+                  <LanguageSelector compact />
+                </div>
+                <button
+                  type="button"
+                  className="pp-header-overflow__account"
+                  onClick={toggleAuthDrawer}
+                >
+                  {session ? session.user.name : t("Login")}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="pp-header__subnav">
-          <nav aria-label="Primary Navigation" className="pp-subnav__links">
+          <nav
+            aria-label={t("Primary Navigation")}
+            className="pp-subnav__links"
+          >
             <button
               type="button"
               aria-pressed={activeTab === "menu"}
               onClick={() => setActiveTab("menu")}
             >
-              Our Menu
+              {t("Our Menu")}
             </button>
             <button
               type="button"
               aria-pressed={activeTab === "builder"}
               onClick={() => setActiveTab("builder")}
             >
-              Custom Pizza Builder
+              {t("Custom Pizza Builder")}
             </button>
             <button
               type="button"
@@ -493,7 +706,10 @@ export const App: React.FC = () => {
                 void refreshOrders();
               }}
             >
-              Live Orders ({orders.length})
+              {t("Live Orders ({count})").replace(
+                "{count}",
+                String(orders.length)
+              )}
             </button>
             {isAdmin && (
               <button
@@ -501,35 +717,71 @@ export const App: React.FC = () => {
                 aria-pressed={activeTab === "admin"}
                 onClick={() => setActiveTab("admin")}
               >
-                Admin Dashboard
+                {t("Admin Dashboard")}
               </button>
             )}
           </nav>
 
-          <span className="pp-location-tag">
-            Find Your Restaurant • {fulfillmentMode}
-          </span>
+          <a
+            className="pp-location-tag"
+            href="https://www.google.com/maps/search/?api=1&query=PizzaPulse"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t(
+              "Search PizzaPulse locations on Google Maps. Order mode: {mode}."
+            ).replace("{mode}", t(fulfillmentMode))}
+          >
+            <span className="pp-location-tag__icon" aria-hidden="true">
+              ⌖
+            </span>
+            <span className="pp-location-tag__label">
+              {t("Find Your Restaurant")}
+            </span>
+            <span className="pp-location-tag__mode">
+              {t(fulfillmentMode)}
+            </span>
+            <span className="pp-location-tag__arrow" aria-hidden="true">
+              ↗
+            </span>
+          </a>
         </div>
       </header>
 
       {/* Hero Banner */}
       {activeTab === "menu" && (
         <div className="pp-hero-wrap">
-          <section className="pp-hero" aria-label="Featured Promotion">
+          <section
+            className="pp-hero"
+            aria-label={t("Featured Promotion")}
+            data-reveal
+          >
             <div className="pp-hero__left">
-              <div className="pp-hero__call-pill">
-                <span className="pp-hero__call-label">CALL US</span>
-                <span className="pp-hero__call-number">6545</span>
-              </div>
-              <h1 className="pp-hero__headline">ORDER NOW !</h1>
+              <a
+                className="pp-hero__call-pill"
+                href="tel:+251929184371"
+                aria-label={t("Call PizzaPulse at +251 929 184 371")}
+              >
+                <span className="pp-hero__call-label">{t("CALL US")}</span>
+                <span className="pp-hero__call-number" aria-hidden="true">
+                  6545
+                </span>
+              </a>
+              <h1 className="pp-hero__headline">{t("ORDER NOW!")}</h1>
             </div>
 
             <div className="pp-hero__right">
-              <div className="pp-hero__payment-badge">
-                Fast Digital & Razorpay Checkout
-              </div>
+              <a
+                className="pp-hero__payment-badge"
+                href="#pp-checkout-section"
+                aria-label={t("Continue to order checkout")}
+              >
+                <span>{t("Fast Digital & Razorpay Checkout")}</span>
+                <span className="pp-hero__payment-action">
+                  {t("View checkout")} <span aria-hidden="true">↘</span>
+                </span>
+              </a>
               <p className="pp-hero__subcopy">
-                HOT FRESH PIZZAS DELIVERED TO YOUR DOOR
+                {t("HOT FRESH PIZZAS DELIVERED TO YOUR DOOR")}
               </p>
             </div>
           </section>
@@ -538,9 +790,10 @@ export const App: React.FC = () => {
             <button
               type="button"
               className="pp-reorder-btn"
+              data-reveal
               onClick={() => setActiveTab("builder")}
             >
-              Build Your Custom Pizza
+              {t("Build Your Custom Pizza")}
             </button>
           </div>
         </div>
@@ -548,7 +801,7 @@ export const App: React.FC = () => {
 
       <div className="app-shell">
         {showAuthDrawer && (
-          <div style={{ marginBottom: "1.25rem" }}>
+          <div style={{ marginBottom: "1.25rem" }} data-reveal>
             <AuthPanel
               apiBaseUrl={API_BASE_URL}
               currentSession={session}
@@ -558,7 +811,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {catalogError && (
+        {catalogError && activeTab !== "builder" && (
           <p role="alert" className="app-error">
             {catalogError}
           </p>
@@ -568,15 +821,17 @@ export const App: React.FC = () => {
           {activeTab === "menu" && (
             <>
               {/* Explore Categories */}
-              <section aria-label="Explore Categories">
+              <section aria-label={t("Explore Categories")} data-reveal>
                 <div className="pp-section-head">
-                  <h2 className="pp-section-title">Explore Categories</h2>
+                  <h2 className="pp-section-title">
+                    {t("Explore Categories")}
+                  </h2>
                   <button
                     type="button"
                     className="pp-section-link"
                     onClick={() => setActiveTab("builder")}
                   >
-                    View All
+                    {t("View All")}
                   </button>
                 </div>
 
@@ -587,6 +842,7 @@ export const App: React.FC = () => {
                       role="button"
                       tabIndex={0}
                       className="pp-category-card"
+                      data-reveal
                       onClick={() => {
                         if (cat.id === "custom") {
                           setActiveTab("builder");
@@ -605,9 +861,11 @@ export const App: React.FC = () => {
                         }
                       }}
                     >
-                      <div className="pp-category-card__banner">{cat.tag}</div>
+                      <div className="pp-category-card__banner">
+                        {t(cat.tag)}
+                      </div>
                       <div className="pp-category-card__label">
-                        {cat.label}
+                        {t(cat.label)}
                       </div>
                     </div>
                   ))}
@@ -617,16 +875,19 @@ export const App: React.FC = () => {
               {/* Best Seller Grid */}
               <section
                 id="pp-bestsellers-section"
-                aria-label="Best Seller Pizzas"
+                aria-label={t("Best Seller Pizzas")}
+                data-reveal
               >
                 <div className="pp-section-head">
-                  <h2 className="pp-section-title">Best Seller</h2>
+                  <h2 className="pp-section-title">{t("Best Seller")}</h2>
                   <button
                     type="button"
                     className="pp-section-link"
                     onClick={() => setShowAllBestSellers((prev) => !prev)}
                   >
-                    {showAllBestSellers ? "Show Top 4" : "View All Menu"}
+                    {showAllBestSellers
+                      ? t("Show Top 4")
+                      : t("View All Menu")}
                   </button>
                 </div>
 
@@ -639,12 +900,16 @@ export const App: React.FC = () => {
                     const isFav = Boolean(favorites[card.id]);
 
                     return (
-                      <article key={card.id} className="pp-product-card">
+                      <article
+                        key={card.id}
+                        className="pp-product-card"
+                        data-reveal
+                      >
                         <div>
                           <div className="pp-product-card__top">
                             <img
                               src={card.imageUrl}
-                              alt={card.title}
+                              alt={t(card.title)}
                               loading="lazy"
                               className="pp-product-card__img"
                               onError={(e) => {
@@ -656,7 +921,10 @@ export const App: React.FC = () => {
                             />
                             <button
                               type="button"
-                              aria-label={`Favorite ${card.title}`}
+                              aria-label={t("Favorite {name}").replace(
+                                "{name}",
+                                t(card.title)
+                              )}
                               className="pp-product-card__fav"
                               onClick={() =>
                                 setFavorites((prev) => ({
@@ -670,20 +938,23 @@ export const App: React.FC = () => {
                           </div>
 
                           <h3 className="pp-product-card__title">
-                            {card.title}
+                            {t(card.title)}
                           </h3>
                           <p className="pp-product-card__price">
                             ETB {computedPrice}
                           </p>
                           <p className="pp-product-card__desc">
-                            {card.description}
+                            {t(card.description)}
                           </p>
                         </div>
 
                         <div>
                           <div className="pp-product-card__selects">
                             <select
-                              aria-label={`${card.title} size`}
+                              aria-label={t("{name} size").replace(
+                                "{name}",
+                                t(card.title)
+                              )}
                               value={state.size}
                               onChange={(e) =>
                                 updateCardState(card.id, {
@@ -691,13 +962,16 @@ export const App: React.FC = () => {
                                 })
                               }
                             >
-                              <option value="Small">Small</option>
-                              <option value="Medium">Medium</option>
-                              <option value="Large">Large</option>
+                              <option value="Small">{t("Small")}</option>
+                              <option value="Medium">{t("Medium")}</option>
+                              <option value="Large">{t("Large")}</option>
                             </select>
 
                             <select
-                              aria-label={`${card.title} crust`}
+                              aria-label={t("{name} crust").replace(
+                                "{name}",
+                                t(card.title)
+                              )}
                               value={state.crust}
                               onChange={(e) =>
                                 updateCardState(card.id, {
@@ -705,10 +979,10 @@ export const App: React.FC = () => {
                                 })
                               }
                             >
-                              <option value="Pan">Pan</option>
-                              <option value="Thin Crust">Thin Crust</option>
+                              <option value="Pan">{t("Pan")}</option>
+                              <option value="Thin Crust">{t("Thin Crust")}</option>
                               <option value="Stuffed Crust">
-                                Stuffed Crust
+                                {t("Stuffed Crust")}
                               </option>
                             </select>
                           </div>
@@ -717,7 +991,10 @@ export const App: React.FC = () => {
                             <div className="pp-stepper">
                               <button
                                 type="button"
-                                aria-label={`Decrease ${card.title} quantity`}
+                                aria-label={t("Decrease {name} quantity").replace(
+                                  "{name}",
+                                  t(card.title)
+                                )}
                                 className="pp-stepper__btn"
                                 onClick={() =>
                                   updateCardState(card.id, {
@@ -732,7 +1009,10 @@ export const App: React.FC = () => {
                               </span>
                               <button
                                 type="button"
-                                aria-label={`Increase ${card.title} quantity`}
+                                aria-label={t("Increase {name} quantity").replace(
+                                  "{name}",
+                                  t(card.title)
+                                )}
                                 className="pp-stepper__btn"
                                 onClick={() =>
                                   updateCardState(card.id, {
@@ -749,7 +1029,7 @@ export const App: React.FC = () => {
                               className="pp-add-btn"
                               onClick={() => handleAddStorefrontCard(card)}
                             >
-                              + Add
+                              {t("+ Add")}
                             </button>
                           </div>
                         </div>
@@ -760,7 +1040,7 @@ export const App: React.FC = () => {
               </section>
 
               {/* Checkout Section */}
-              <div id="pp-checkout-section">
+              <div id="pp-checkout-section" data-reveal>
                 <CheckoutPage
                   apiBaseUrl={API_BASE_URL}
                   authToken={authToken}
@@ -778,19 +1058,28 @@ export const App: React.FC = () => {
 
           {activeTab === "builder" && (
             <>
-              <section aria-label="Quick-Start Specialty Pizzas">
+              <section
+                aria-label={t("Quick-Start Specialty Pizzas")}
+                data-reveal
+              >
                 <div className="pp-section-head">
-                  <h2 className="pp-section-title">Quick-Start Presets</h2>
+                  <h2 className="pp-section-title">
+                    {t("Quick-Start Presets")}
+                  </h2>
                 </div>
                 <div className="pp-categories">
                   {PRESET_PIZZA_TEMPLATES.map((template) => (
-                    <div key={template.id} className="pp-product-card">
+                    <div
+                      key={template.id}
+                      className="pp-product-card"
+                      data-reveal
+                    >
                       <div>
                         <h3 className="pp-product-card__title">
-                          {template.title}
+                          {t(template.title)}
                         </h3>
                         <p className="pp-product-card__desc">
-                          {template.description}
+                          {t(template.description)}
                         </p>
                       </div>
                       <button
@@ -800,7 +1089,7 @@ export const App: React.FC = () => {
                         }
                         onClick={() => handleAddPresetTemplate(template)}
                       >
-                        + Add Preset
+                        {t("+ Add Preset")}
                       </button>
                     </div>
                   ))}
@@ -808,10 +1097,14 @@ export const App: React.FC = () => {
               </section>
 
               <CustomPizzaBuilder
-                bases={bases}
-                sauces={sauces}
-                cheeses={cheeses}
-                vegetables={vegetables}
+                bases={builderBases}
+                sauces={builderSauces}
+                cheeses={builderCheeses}
+                vegetables={builderVegetables}
+                isCatalogLoading={isCatalogLoading}
+                isCatalogPreview={isCatalogPreview}
+                catalogError={catalogError}
+                onRetryCatalog={() => void loadIngredients()}
                 onConfirmSelection={handleAddCustomPizza}
               />
 
@@ -845,54 +1138,8 @@ export const App: React.FC = () => {
         </main>
       </div>
 
-      {/* Storefront Footer */}
-      <footer className="pp-footer">
-        <div className="pp-footer__inner">
-          <div className="pp-footer__grid">
-            <div className="pp-footer__col">
-              <h3>About Us</h3>
-              <ul className="pp-footer__list">
-                <li>About PizzaPulse</li>
-                <li>PizzaPulse Near Me</li>
-              </ul>
-            </div>
-
-            <div className="pp-footer__col">
-              <h3>Policies</h3>
-              <ul className="pp-footer__list">
-                <li>Privacy Center</li>
-                <li>Terms of Use</li>
-              </ul>
-            </div>
-
-            <div className="pp-footer__col">
-              <h3>Customer Service</h3>
-              <ul className="pp-footer__list">
-                <li>FAQs</li>
-                <li>Contact PizzaPulse</li>
-              </ul>
-            </div>
-
-            <div className="pp-footer__col">
-              <h3>Download our app from App Stores</h3>
-              <div className="pp-footer__badges">
-                <span className="pp-store-badge">App Store</span>
-                <span className="pp-store-badge">Google Play</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="pp-footer__bottom">
-            <span className="pp-footer__copy">
-              © 2026 PizzaPulse (Pvt) Limited. All rights reserved
-            </span>
-            <div className="pp-footer__powered">
-              <span>Powered by</span>
-              PizzaPulse Technology Solutions
-            </div>
-          </div>
-        </div>
-      </footer>
+      <StorefrontFooter />
+      <AssistantWidget apiBaseUrl={API_BASE_URL} />
     </div>
   );
 };

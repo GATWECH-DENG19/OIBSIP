@@ -10,6 +10,8 @@ export interface AppEnvConfig {
   corsOrigin: string;
   adminAlertEmail: string;
   lowStockCronSchedule: string;
+  geminiApiKey?: string;
+  geminiModel: string;
   razorpayKeyId?: string;
   razorpayKeySecret?: string;
   smtp: {
@@ -71,6 +73,9 @@ export function loadEnvConfig(): AppEnvConfig {
       optionalTrimmedEnv("ADMIN_ALERT_EMAIL") ?? "admin@pizzapulse.local",
     lowStockCronSchedule:
       optionalTrimmedEnv("LOW_STOCK_CRON_SCHEDULE") ?? "0 */6 * * *",
+    geminiApiKey: optionalTrimmedEnv("GEMINI_API_KEY"),
+    geminiModel:
+      optionalTrimmedEnv("GEMINI_MODEL") ?? "gemini-2.5-flash-lite",
     razorpayKeyId: optionalTrimmedEnv("RAZORPAY_KEY_ID"),
     razorpayKeySecret: optionalTrimmedEnv("RAZORPAY_KEY_SECRET"),
     smtp: {

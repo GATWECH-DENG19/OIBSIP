@@ -1,5 +1,6 @@
 import React from "react";
 import { CartSummaryItem } from "../types/checkout";
+import { useLocalization } from "../localization/LocalizationProvider";
 
 interface OrderSummaryCheckoutProps {
   items: CartSummaryItem[];
@@ -28,6 +29,31 @@ function hasDeliveryAddress(address: string): boolean {
   return address.trim().length > 0;
 }
 
+function translateItemTitle(
+  title: string,
+  translate: (sourceText: string) => string
+): string {
+  const menuMatch =
+    /^(.*?) \((Small|Medium|Large), (Pan|Thin Crust|Stuffed Crust)\)$/.exec(
+      title
+    );
+  if (menuMatch) {
+    return `${translate(menuMatch[1])} ${translate("({size}, {crust})")
+      .replace("{size}", translate(menuMatch[2]))
+      .replace("{crust}", translate(menuMatch[3]))}`;
+  }
+
+  const customMatch = /^Custom Pizza \((\d+) veggie\(s\)\)$/.exec(title);
+  if (customMatch) {
+    return translate("Custom Pizza ({count} veggie(s))").replace(
+      "{count}",
+      customMatch[1]
+    );
+  }
+
+  return translate(title);
+}
+
 export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
   items,
   deliveryAddress,
@@ -39,6 +65,7 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
   errorMessage,
   confirmationMessage,
 }) => {
+  const { t } = useLocalization();
   const subtotal = roundMoney(
     items.reduce(
       (sum, item) => sum + roundMoney(item.unitPrice) * item.quantity,
@@ -56,14 +83,17 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
 
   return (
     <section
-      aria-label="Order Summary and Checkout"
+      aria-label={t("Order Summary and Checkout")}
       className="checkout-panel"
+      data-reveal
     >
-      <h2 style={{ margin: 0 }}>Order Summary</h2>
+      <h2 style={{ margin: 0 }}>{t("Order Summary")}</h2>
 
       {!items.length ? (
         <p className="checkout-panel__empty">
-          Your order is empty. Build a custom pizza or select a menu item first.
+          {t(
+            "Your order is empty. Build a custom pizza or select a menu item first."
+          )}
         </p>
       ) : (
         <ul
@@ -75,8 +105,11 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
             return (
               <li key={item.id} className="checkout-panel__row">
                 <div>
-                  <strong>{item.title}</strong>
-                  <span> ({formatMoney(item.unitPrice)} each)</span>
+                  <strong>{translateItemTitle(item.title, t)}</strong>
+                  <span>
+                    {" "}
+                    ({formatMoney(item.unitPrice)} {t("each")})
+                  </span>
                 </div>
 
                 <div className="checkout-panel__qty">
@@ -87,7 +120,10 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
                     onClick={() =>
                       onQuantityChange(item.id, item.quantity - 1)
                     }
-                    aria-label={`Decrease quantity of ${item.title}`}
+                    aria-label={t("Decrease quantity of {name}").replace(
+                      "{name}",
+                      t(item.title)
+                    )}
                   >
                     -
                   </button>
@@ -99,7 +135,10 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
                     onClick={() =>
                       onQuantityChange(item.id, item.quantity + 1)
                     }
-                    aria-label={`Increase quantity of ${item.title}`}
+                    aria-label={t("Increase quantity of {name}").replace(
+                      "{name}",
+                      t(item.title)
+                    )}
                   >
                     +
                   </button>
@@ -109,7 +148,7 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
                     disabled={isSubmitting}
                     onClick={() => onRemoveItem(item.id)}
                   >
-                    Remove
+                    {t("Remove")}
                   </button>
                 </div>
 
@@ -126,20 +165,20 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
         style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}
       >
         <div className="auth-panel__field">
-          <label htmlFor="delivery-address">Delivery Address</label>
+          <label htmlFor="delivery-address">{t("Delivery Address")}</label>
           <input
             id="delivery-address"
             type="text"
             value={deliveryAddress}
             onChange={(e) => onDeliveryAddressChange(e.target.value)}
-            placeholder="Street address, landmark, city"
+            placeholder={t("Street address, landmark, city")}
             disabled={isSubmitting}
             required
           />
         </div>
 
         <div className="checkout-panel__total">
-          <span>Order Total</span>
+          <span>{t("Order Total")}</span>
           <strong>{formatMoney(subtotal)}</strong>
         </div>
 
@@ -162,8 +201,8 @@ export const OrderSummaryCheckout: React.FC<OrderSummaryCheckoutProps> = ({
           }
         >
           {isSubmitting
-            ? "Processing Checkout..."
-            : "Pay with Razorpay (Test)"}
+            ? t("Processing Checkout...")
+            : t("Pay with Razorpay (Test)")}
         </button>
       </form>
     </section>

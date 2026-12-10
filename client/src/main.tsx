@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import App, { API_BASE_URL } from "./App";
+import { LocalizationProvider } from "./localization/LocalizationProvider";
 import "./styles.css";
 
 const rootElement = document.getElementById("root");
@@ -10,6 +11,8 @@ if (!rootElement) {
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <App />
+    <LocalizationProvider apiBaseUrl={API_BASE_URL}>
+      <App />
+    </LocalizationProvider>
   </React.StrictMode>
 );

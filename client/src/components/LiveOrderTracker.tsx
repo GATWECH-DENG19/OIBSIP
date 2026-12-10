@@ -1,5 +1,6 @@
 import React from "react";
 import { OrderLifecycleStatus, TrackedOrder } from "../types/pizza";
+import { useLocalization } from "../localization/LocalizationProvider";
 
 const STAGES: OrderLifecycleStatus[] = [
   "Order Received",
@@ -27,13 +28,18 @@ export const LiveOrderTracker: React.FC<LiveOrderTrackerProps> = ({
   connectionMode,
   onRefresh,
 }) => {
+  const { t } = useLocalization();
   return (
-    <section aria-label="Live Order Status Tracker" className="order-tracker">
+    <section
+      aria-label={t("Live Order Status Tracker")}
+      className="order-tracker"
+      data-reveal
+    >
       <header className="order-tracker__header">
         <div>
-          <h2>Live Order Status</h2>
+          <h2>{t("Live Order Status")}</h2>
           <span className="order-tracker__badge">
-            Sync mode: {connectionMode}
+            {t("Sync mode:")} {t(connectionMode)}
           </span>
         </div>
         <button
@@ -46,7 +52,7 @@ export const LiveOrderTracker: React.FC<LiveOrderTrackerProps> = ({
           }}
           disabled={isLoading}
         >
-          {isLoading ? "Syncing..." : "Refresh Now"}
+          {isLoading ? t("Syncing...") : t("Refresh Now")}
         </button>
       </header>
 
@@ -58,10 +64,12 @@ export const LiveOrderTracker: React.FC<LiveOrderTrackerProps> = ({
 
       {isLoading && orders.length === 0 ? (
         <p role="status" className="order-tracker__loading">
-          Loading your orders...
+          {t("Loading your orders...")}
         </p>
       ) : !orders.length ? (
-        <p className="order-tracker__empty">No active or recent orders yet.</p>
+        <p className="order-tracker__empty">
+          {t("No active or recent orders yet.")}
+        </p>
       ) : (
         <ul
           className="order-tracker__list"
@@ -88,10 +96,17 @@ export const LiveOrderTracker: React.FC<LiveOrderTrackerProps> = ({
                     gap: "0.75rem",
                   }}
                 >
-                  <strong>Order #{order.id.slice(-6).toUpperCase()}</strong>
-                  <span>Total: {formatTotal(order.totalAmount)}</span>
+                  <strong>
+                    {t("Order #{id}").replace(
+                      "{id}",
+                      order.id.slice(-6).toUpperCase()
+                    )}
+                  </strong>
+                  <span>
+                    {t("Total:")} {formatTotal(order.totalAmount)}
+                  </span>
                   <span className="order-tracker__badge">
-                    Payment: {order.paymentStatus}
+                    {t("Payment:")} {t(order.paymentStatus)}
                   </span>
                 </div>
 
@@ -111,7 +126,7 @@ export const LiveOrderTracker: React.FC<LiveOrderTrackerProps> = ({
                         data-active={active ? "true" : "false"}
                         data-reached={reached ? "true" : "false"}
                       >
-                        {stage}
+                        {t(stage)}
                       </li>
                     );
                   })}

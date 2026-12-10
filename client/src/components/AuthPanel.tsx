@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { AuthApiClient } from "../services/authApi";
 import { AuthMode, LoginSuccessResponse } from "../types/auth";
+import { useLocalization } from "../localization/LocalizationProvider";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -17,6 +18,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
   onAuthenticated,
   onLogout,
 }) => {
+  const { t } = useLocalization();
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState<string>("");
   const [email, setEmail] = useState<string>("");
@@ -57,7 +59,9 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           password.length < MIN_PASSWORD_LENGTH
         ) {
           throw new Error(
-            `Name, valid email, and password (at least ${MIN_PASSWORD_LENGTH} characters) are required.`
+            t(
+              "Name, valid email, and password (at least {count} characters) are required."
+            ).replace("{count}", String(MIN_PASSWORD_LENGTH))
           );
         }
 
@@ -74,7 +78,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
 
       if (mode === "login") {
         if (!email.trim() || !password) {
-          throw new Error("Email and password are required to sign in.");
+          throw new Error(t("Email and password are required to sign in."));
         }
 
         const session = await authApi.login({
@@ -84,14 +88,16 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         setPassword("");
         onAuthenticated(session);
         setStatusMessage(
-          `Signed in as ${session.user.name} (${session.user.role}).`
+          t("Signed in as {name} ({role}).")
+            .replace("{name}", session.user.name)
+            .replace("{role}", t(session.user.role))
         );
         return;
       }
 
       if (mode === "forgot") {
         if (!email.trim()) {
-          throw new Error("Please enter your account email address.");
+          throw new Error(t("Please enter your account email address."));
         }
 
         const res = await authApi.requestPasswordReset(email.trim());
@@ -103,7 +109,9 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
       if (mode === "reset") {
         if (!resetToken.trim() || newPassword.length < MIN_PASSWORD_LENGTH) {
           throw new Error(
-            `Reset token and a new password (at least ${MIN_PASSWORD_LENGTH} characters) are required.`
+            t(
+              "Reset token and a new password (at least {count} characters) are required."
+            ).replace("{count}", String(MIN_PASSWORD_LENGTH))
           );
         }
 
@@ -118,7 +126,9 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
       }
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Authentication request failed."
+        err instanceof Error
+          ? t(err.message)
+          : t("Authentication request failed.")
       );
     } finally {
       setIsSubmitting(false);
@@ -127,15 +137,15 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
 
   if (currentSession) {
     return (
-      <section aria-label="Account Session" className="auth-panel">
+      <section aria-label={t("Account Session")} className="auth-panel">
         <div className="auth-panel__session">
           <div>
             <strong>{currentSession.user.name}</strong>
-            <span> ({currentSession.user.role})</span>
+            <span> ({t(currentSession.user.role)})</span>
             <p style={{ margin: "0.25rem 0 0" }}>{currentSession.user.email}</p>
           </div>
           <button type="button" className="btn-secondary" onClick={onLogout}>
-            Sign Out
+            {t("Sign Out")}
           </button>
         </div>
       </section>
@@ -143,10 +153,10 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
   }
 
   return (
-    <section aria-label="Account Authentication" className="auth-panel">
+    <section aria-label={t("Account Authentication")} className="auth-panel">
       <div
         role="tablist"
-        aria-label="Authentication mode"
+        aria-label={t("Authentication mode")}
         className="auth-panel__tabs"
       >
         <button
@@ -157,7 +167,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           disabled={isSubmitting}
           onClick={() => switchMode("login")}
         >
-          Login
+          {t("Login")}
         </button>
         <button
           type="button"
@@ -167,7 +177,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           disabled={isSubmitting}
           onClick={() => switchMode("register")}
         >
-          Register
+          {t("Register")}
         </button>
         <button
           type="button"
@@ -177,7 +187,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           disabled={isSubmitting}
           onClick={() => switchMode("forgot")}
         >
-          Forgot Password
+          {t("Forgot Password")}
         </button>
         <button
           type="button"
@@ -187,20 +197,20 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
           disabled={isSubmitting}
           onClick={() => switchMode("reset")}
         >
-          Reset Password
+          {t("Reset Password")}
         </button>
       </div>
 
       <form onSubmit={handleSubmit} className="auth-panel__form" noValidate>
         {mode === "register" && (
           <div className="auth-panel__field">
-            <label htmlFor="auth-name">Full Name</label>
+            <label htmlFor="auth-name">{t("Full Name")}</label>
             <input
               id="auth-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Your full name"
+              placeholder={t("Your full name")}
               disabled={isSubmitting}
               required
             />
@@ -209,7 +219,7 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
 
         {(mode === "login" || mode === "register" || mode === "forgot") && (
           <div className="auth-panel__field">
-            <label htmlFor="auth-email">Email Address</label>
+            <label htmlFor="auth-email">{t("Email Address")}</label>
             <input
               id="auth-email"
               type="email"
@@ -224,13 +234,16 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
 
         {(mode === "login" || mode === "register") && (
           <div className="auth-panel__field">
-            <label htmlFor="auth-password">Password</label>
+            <label htmlFor="auth-password">{t("Password")}</label>
             <input
               id="auth-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
+              placeholder={t("Minimum {count} characters").replace(
+                "{count}",
+                String(MIN_PASSWORD_LENGTH)
+              )}
               disabled={isSubmitting}
               required
             />
@@ -240,25 +253,28 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
         {mode === "reset" && (
           <>
             <div className="auth-panel__field">
-              <label htmlFor="auth-reset-token">Reset Token</label>
+              <label htmlFor="auth-reset-token">{t("Reset Token")}</label>
               <input
                 id="auth-reset-token"
                 type="text"
                 value={resetToken}
                 onChange={(e) => setResetToken(e.target.value)}
-                placeholder="Paste reset token from email"
+                placeholder={t("Paste reset token from email")}
                 disabled={isSubmitting}
                 required
               />
             </div>
             <div className="auth-panel__field">
-              <label htmlFor="auth-new-password">New Password</label>
+              <label htmlFor="auth-new-password">{t("New Password")}</label>
               <input
                 id="auth-new-password"
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
+                placeholder={t("Minimum {count} characters").replace(
+                  "{count}",
+                  String(MIN_PASSWORD_LENGTH)
+                )}
                 disabled={isSubmitting}
                 required
               />
@@ -268,14 +284,14 @@ export const AuthPanel: React.FC<AuthPanelProps> = ({
 
         <button type="submit" disabled={isSubmitting}>
           {isSubmitting
-            ? "Please wait..."
+            ? t("Please wait...")
             : mode === "login"
-              ? "Sign In"
+              ? t("Sign In")
               : mode === "register"
-                ? "Create Account"
+                ? t("Create Account")
                 : mode === "forgot"
-                  ? "Send Reset Link"
-                  : "Update Password"}
+                  ? t("Send Reset Link")
+                  : t("Update Password")}
         </button>
 
         {errorMessage && (

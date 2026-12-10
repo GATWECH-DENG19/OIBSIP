@@ -9,6 +9,7 @@ import {
   CreateOrderApiResponse,
   VerifyPaymentApiResponse,
 } from "../types/checkout";
+import { useLocalization } from "../localization/LocalizationProvider";
 
 interface CheckoutPageProps {
   apiBaseUrl: string;
@@ -70,6 +71,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onRemoveItem,
   onOrderConfirmed,
 }) => {
+  const { t } = useLocalization();
   const [deliveryAddress, setDeliveryAddress] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,24 +89,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     if (!authToken) {
       setErrorMessage(
-        "Please sign in via Login in the top header before placing an order."
+        t("Please sign in via Login in the top header before placing an order.")
       );
       return;
     }
 
     if (!deliveryAddress.trim()) {
-      setErrorMessage("Please enter a valid delivery address.");
+      setErrorMessage(t("Please enter a valid delivery address."));
       return;
     }
 
     if (!items.length) {
-      setErrorMessage("Add at least one pizza to place an order.");
+      setErrorMessage(t("Add at least one pizza to place an order."));
       return;
     }
 
     if (!razorpayKeyId.trim()) {
       setErrorMessage(
-        "Payment gateway is not configured (missing VITE_RAZORPAY_KEY_ID)."
+        t("Payment gateway is not configured (missing VITE_RAZORPAY_KEY_ID).")
       );
       return;
     }
@@ -115,7 +117,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       const scriptLoaded = await loadRazorpayCheckoutScript();
       if (!scriptLoaded) {
         throw new Error(
-          "Could not load Razorpay checkout script. Check your network connection."
+          t("Could not load Razorpay checkout script. Check your network connection.")
         );
       }
 
@@ -188,14 +190,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
         );
       }
 
+      if (!verifyResult.paymentStatus) {
+        throw new Error(
+          t("Payment verification response is missing payment status.")
+        );
+      }
+
       setDeliveryAddress("");
       setConfirmationMessage(
-        `Order #${createdOrder.orderId.slice(-6).toUpperCase()} confirmed! Payment status: ${verifyResult.paymentStatus}.`
+        t("Order #{id} confirmed! Payment status: {status}.")
+          .replace("{id}", createdOrder.orderId.slice(-6).toUpperCase())
+          .replace("{status}", t(verifyResult.paymentStatus))
       );
       onOrderConfirmed(createdOrder.orderId);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Checkout could not be completed."
+        err instanceof Error
+          ? t(err.message)
+          : t("Checkout could not be completed.")
       );
     } finally {
       setIsSubmitting(false);

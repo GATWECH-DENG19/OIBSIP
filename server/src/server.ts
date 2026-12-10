@@ -16,6 +16,7 @@ import { StandardPricingStrategy } from "./patterns/pricingStrategy";
 import { OrderStatusHub } from "./realtime/orderStatusHub";
 import { InventoryRepository } from "./repositories/inventoryRepository";
 import { createAdminRouter } from "./routes/adminRoutes";
+import { createAssistantRouter } from "./routes/assistantRoutes";
 import { createAuthRouter } from "./routes/authRoutes";
 import { createOrderRouter } from "./routes/orderRoutes";
 import { OrderPlacementFacade } from "./services/orderPlacementService";
@@ -112,6 +113,13 @@ async function startServer(): Promise<void> {
   });
 
   app.use("/api/auth", createAuthRouter());
+  app.use(
+    "/api/assistant",
+    createAssistantRouter({
+      apiKey: config.geminiApiKey,
+      model: config.geminiModel,
+    })
+  );
   app.use(
     "/api/orders",
     createOrderRouter(paymentAdapter, orderPlacementFacade)

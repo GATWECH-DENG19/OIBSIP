@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AdminInventoryItem } from "../types/admin";
+import { useLocalization } from "../localization/LocalizationProvider";
 
 interface InventoryRowEditorProps {
   item: AdminInventoryItem;
@@ -16,6 +17,7 @@ const InventoryRowEditor: React.FC<InventoryRowEditorProps> = ({
   isSaving,
   onSave,
 }) => {
+  const { t } = useLocalization();
   const [quantityInput, setQuantityInput] = useState<string>(
     String(item.quantity)
   );
@@ -50,7 +52,7 @@ const InventoryRowEditor: React.FC<InventoryRowEditorProps> = ({
       parsedThreshold < 0
     ) {
       setValidationError(
-        "Enter valid non-negative numbers for stock and threshold."
+        t("Enter valid non-negative numbers for stock and threshold.")
       );
       return;
     }
@@ -62,15 +64,17 @@ const InventoryRowEditor: React.FC<InventoryRowEditorProps> = ({
   return (
     <tr data-low-stock={isLowStock ? "true" : "false"}>
       <td>{item.name}</td>
-      <td>{item.category}</td>
+      <td>{t(item.category)}</td>
       <td>ETB {item.unitPrice.toFixed(2)}</td>
       <td className={isLowStock ? "admin-dashboard__low-stock" : undefined}>
-        {isLowStock ? "Low Stock" : "Healthy"}
+        {isLowStock ? t("Low Stock") : t("Healthy")}
       </td>
       <td>
         <form onSubmit={handleSubmit} className="inventory-row__form">
           <label>
-            <span className="sr-only">Quantity for {item.name}</span>
+            <span className="sr-only">
+              {t("Quantity for {name}").replace("{name}", t(item.name))}
+            </span>
             <input
               type="number"
               min={0}
@@ -81,7 +85,12 @@ const InventoryRowEditor: React.FC<InventoryRowEditorProps> = ({
             />
           </label>
           <label>
-            <span className="sr-only">Low-stock threshold for {item.name}</span>
+            <span className="sr-only">
+              {t("Low-stock threshold for {name}").replace(
+                "{name}",
+                t(item.name)
+              )}
+            </span>
             <input
               type="number"
               min={0}
@@ -92,7 +101,7 @@ const InventoryRowEditor: React.FC<InventoryRowEditorProps> = ({
             />
           </label>
           <button type="submit" disabled={isSaving}>
-            {isSaving ? "Saving..." : "Save"}
+            {isSaving ? t("Saving...") : t("Save")}
           </button>
           {validationError && (
             <span role="alert" className="inventory-row__error">
@@ -120,21 +129,22 @@ export const AdminInventoryPanel: React.FC<AdminInventoryPanelProps> = ({
   busyId,
   onSaveItem,
 }) => {
+  const { t } = useLocalization();
   return (
-    <section aria-label="Ingredient Inventory" className="admin-panel">
-      <h3>Ingredient Stock &amp; Low-Stock Thresholds</h3>
+    <section aria-label={t("Ingredient Inventory")} className="admin-panel">
+      <h3>{t("Ingredient Stock & Low-Stock Thresholds")}</h3>
       {!items.length ? (
-        <p>No inventory items found.</p>
+        <p>{t("No inventory items found.")}</p>
       ) : (
         <div className="admin-dashboard__table-wrap">
           <table className="admin-dashboard__table">
             <thead>
               <tr>
-                <th>Ingredient</th>
-                <th>Category</th>
-                <th>Unit Price</th>
-                <th>Status</th>
-                <th>Stock / Threshold / Action</th>
+                <th>{t("Ingredient")}</th>
+                <th>{t("Category")}</th>
+                <th>{t("Unit Price")}</th>
+                <th>{t("Status")}</th>
+                <th>{t("Stock / Threshold / Action")}</th>
               </tr>
             </thead>
             <tbody>

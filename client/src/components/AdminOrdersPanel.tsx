@@ -1,6 +1,7 @@
 import React from "react";
 import { AdminOrderRecord, getNextOrderStatus } from "../types/admin";
 import { OrderLifecycleStatus } from "../types/pizza";
+import { useLocalization } from "../localization/LocalizationProvider";
 
 interface AdminOrdersPanelProps {
   orders: AdminOrderRecord[];
@@ -20,11 +21,12 @@ export const AdminOrdersPanel: React.FC<AdminOrdersPanelProps> = ({
   busyId,
   onAdvanceStatus,
 }) => {
+  const { t } = useLocalization();
   return (
-    <section aria-label="Incoming Orders" className="admin-panel">
-      <h3>Incoming Customer Orders</h3>
+    <section aria-label={t("Incoming Orders")} className="admin-panel">
+      <h3>{t("Incoming Customer Orders")}</h3>
       {!orders.length ? (
-        <p>No orders placed yet.</p>
+        <p>{t("No orders placed yet.")}</p>
       ) : (
         <ul className="admin-orders__list">
           {orders.map((order) => {
@@ -34,17 +36,26 @@ export const AdminOrdersPanel: React.FC<AdminOrdersPanelProps> = ({
             return (
               <li key={order.id} className="admin-orders__card">
                 <div className="admin-orders__top">
-                  <strong>Order #{order.id.slice(-6).toUpperCase()}</strong>
+                  <strong>
+                    {t("Order #{id}").replace(
+                      "{id}",
+                      order.id.slice(-6).toUpperCase()
+                    )}
+                  </strong>
                   <span className="order-tracker__badge">
-                    Stage: {order.status}
+                    {t("Stage:")} {t(order.status)}
                   </span>
-                  <span>Payment: {order.paymentStatus}</span>
-                  <span>Total: {formatCurrency(order.totalAmount)}</span>
+                  <span>
+                    {t("Payment:")} {t(order.paymentStatus)}
+                  </span>
+                  <span>
+                    {t("Total:")} {formatCurrency(order.totalAmount)}
+                  </span>
                 </div>
 
                 <p className="admin-orders__customer">
-                  Customer: {order.customerName ?? "Guest"} (
-                  {order.customerEmail ?? "N/A"}) — Deliver to:{" "}
+                  {t("Customer:")} {order.customerName ?? t("Guest")} (
+                  {order.customerEmail ?? t("N/A")}) — {t("Deliver to:")}{" "}
                   {order.deliveryAddress}
                 </p>
 
@@ -53,8 +64,8 @@ export const AdminOrdersPanel: React.FC<AdminOrdersPanelProps> = ({
                     <li
                       key={`${order.id}-${line.title}-${line.quantity}-${index}`}
                     >
-                      {line.quantity}x {line.title} ({formatCurrency(line.unitPrice)}{" "}
-                      each)
+                      {line.quantity}x {t(line.title)} (
+                      {formatCurrency(line.unitPrice)} {t("each")})
                     </li>
                   ))}
                 </ul>
@@ -70,10 +81,15 @@ export const AdminOrdersPanel: React.FC<AdminOrdersPanelProps> = ({
                         }
                       }}
                     >
-                      {isUpdating ? "Updating..." : `Move to "${nextStatus}"`}
+                      {isUpdating
+                        ? t("Updating...")
+                        : t('Move to "{status}"').replace(
+                            "{status}",
+                            t(nextStatus)
+                          )}
                     </button>
                   ) : (
-                    <span>Order completed</span>
+                    <span>{t("Order completed")}</span>
                   )}
                 </div>
               </li>
