@@ -1421,6 +1421,12 @@ a.pp-store-badge:hover {
   border: 0;
 }
 
+.pp-map-status {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
 .pp-info-dialog__action {
   display: inline-flex;
   align-items: center;

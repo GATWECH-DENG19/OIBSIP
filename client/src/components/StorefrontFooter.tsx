@@ -1,4 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import {
+  UserLocation,
+  UserLocationStatus,
+} from "../hooks/useUserLocation";
 import { useLocalization } from "../localization/LocalizationProvider";
 
 type FooterPanel = "map" | "privacy" | "terms" | "faq";
@@ -10,14 +14,19 @@ const PANEL_TITLES: Record<FooterPanel, string> = {
   faq: "Frequently Asked Questions",
 };
 
-const MAP_EMBED_URL = "https://www.google.com/maps?q=PizzaPulse&output=embed";
-const MAP_SEARCH_URL =
-  "https://www.google.com/maps/search/?api=1&query=PizzaPulse";
 const APP_STORE_SEARCH_URL = "https://apps.apple.com/search?term=PizzaPulse";
 const GOOGLE_PLAY_SEARCH_URL =
   "https://play.google.com/store/search?q=PizzaPulse&c=apps";
 
-export const StorefrontFooter: React.FC = () => {
+interface StorefrontFooterProps {
+  location: UserLocation | null;
+  locationStatus: UserLocationStatus;
+}
+
+export const StorefrontFooter: React.FC<StorefrontFooterProps> = ({
+  location,
+  locationStatus,
+}) => {
   const { t } = useLocalization();
   const [activePanel, setActivePanel] = useState<FooterPanel | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -43,6 +52,21 @@ export const StorefrontFooter: React.FC = () => {
     dialogRef.current?.close();
     setActivePanel(null);
   };
+
+  const mapEmbedUrl = location
+    ? `https://www.google.com/maps?q=PizzaPulse&ll=${location.latitude},${location.longitude}&z=15&output=embed`
+    : "https://www.google.com/maps?q=PizzaPulse&output=embed";
+  const mapSearchUrl = location
+    ? `https://www.google.com/maps/search/?api=1&query=PizzaPulse&center=${location.latitude},${location.longitude}&zoom=15`
+    : "https://www.google.com/maps/search/?api=1&query=PizzaPulse";
+  const locationMessage =
+    locationStatus === "located"
+      ? "The map follows your live location. Move to update the map automatically."
+      : locationStatus === "locating"
+        ? "Finding your current location..."
+        : locationStatus === "denied"
+          ? "Location permission was denied. Enable location access in your browser to use the live map."
+          : "Your location is unavailable. Check your device location settings and try again.";
 
   return (
     <>
@@ -182,16 +206,19 @@ export const StorefrontFooter: React.FC = () => {
 
             <div className="pp-info-dialog__body">
               {activePanel === "map" && (
-                <section aria-label={t("Worldwide PizzaPulse map")}>
+                <section aria-label={t("Live PizzaPulse map")}>
                   <p>
                     {t(
-                      "Explore live Google Maps results for PizzaPulse. Search results depend on places currently listed by Google; no PizzaPulse store address has been supplied for a verified location pin."
+                      "Explore PizzaPulse search results around your current location. Search results depend on places currently listed by Google."
                     )}
+                  </p>
+                  <p className="pp-map-status" role="status">
+                    {t(locationMessage)}
                   </p>
                   <div className="pp-map-frame">
                     <iframe
-                      title={t("Google Maps search for PizzaPulse worldwide")}
-                      src={MAP_EMBED_URL}
+                      title={t("Live Google Maps search for PizzaPulse")}
+                      src={mapEmbedUrl}
                       loading="lazy"
                       referrerPolicy="no-referrer-when-downgrade"
                       allowFullScreen
@@ -199,7 +226,7 @@ export const StorefrontFooter: React.FC = () => {
                   </div>
                   <a
                     className="pp-info-dialog__action"
-                    href={MAP_SEARCH_URL}
+                    href={mapSearchUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -240,6 +267,11 @@ export const StorefrontFooter: React.FC = () => {
                   <p>
                     {t(
                       "Google Maps is loaded only when you open the map panel. Google Fonts and the Razorpay checkout script are also third-party services used by this site. Those providers may receive connection or device information when their resources load; their privacy terms apply."
+                    )}
+                  </p>
+                  <p>
+                    {t(
+                      "With your permission, the browser uses your device location to center the restaurant search and keep it updated while the page remains open. Location data is used in the browser and is not sent to the PizzaPulse server."
                     )}
                   </p>
                   <h3>{t("Access, retention, and questions")}</h3>

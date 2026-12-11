@@ -16,6 +16,7 @@ import { StorefrontFooter } from "./components/StorefrontFooter";
 import { PREVIEW_INGREDIENTS } from "./data/previewIngredients";
 import { PRESET_PIZZA_TEMPLATES } from "./data/presetPizzas";
 import { useOrderTracker } from "./hooks/useOrderTracker";
+import { useUserLocation } from "./hooks/useUserLocation";
 import { useLocalization } from "./localization/LocalizationProvider";
 import { CheckoutPage } from "./pages/CheckoutPage";
 import { InventoryApiClient } from "./services/inventory";
@@ -187,6 +188,7 @@ function createItemId(prefix: string): string {
 
 export const App: React.FC = () => {
   const { t } = useLocalization();
+  const { location: userLocation, status: locationStatus } = useUserLocation();
   const [session, setSession] = useState<LoginSuccessResponse | null>(() =>
     readSavedSession()
   );
@@ -724,18 +726,26 @@ export const App: React.FC = () => {
 
           <a
             className="pp-location-tag"
-            href="https://www.google.com/maps/search/?api=1&query=PizzaPulse"
+            href={
+              userLocation
+                ? `https://www.google.com/maps/search/?api=1&query=PizzaPulse&center=${userLocation.latitude},${userLocation.longitude}&zoom=15`
+                : "https://www.google.com/maps/search/?api=1&query=PizzaPulse"
+            }
             target="_blank"
             rel="noopener noreferrer"
             aria-label={t(
-              "Search PizzaPulse locations on Google Maps. Order mode: {mode}."
+              "Search PizzaPulse near your live location on Google Maps. Order mode: {mode}."
             ).replace("{mode}", t(fulfillmentMode))}
           >
             <span className="pp-location-tag__icon" aria-hidden="true">
               ⌖
             </span>
             <span className="pp-location-tag__label">
-              {t("Find Your Restaurant")}
+              {locationStatus === "located"
+                ? t("Your Live Location")
+                : locationStatus === "locating"
+                  ? t("Finding Your Location")
+                  : t("Location Unavailable")}
             </span>
             <span className="pp-location-tag__mode">
               {t(fulfillmentMode)}
@@ -1138,7 +1148,10 @@ export const App: React.FC = () => {
         </main>
       </div>
 
-      <StorefrontFooter />
+      <StorefrontFooter
+        location={userLocation}
+        locationStatus={locationStatus}
+      />
       <AssistantWidget apiBaseUrl={API_BASE_URL} />
     </div>
   );
