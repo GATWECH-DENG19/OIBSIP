@@ -36,7 +36,7 @@ describe("Order Status State Machine", () => {
           ORDER_STATUSES.RECEIVED,
           ORDER_STATUSES.SENT_TO_DELIVERY
         ),
-      /Invalid order status transition/
+      /Invalid order transition/
     );
     assert.throws(
       () =>
@@ -44,7 +44,7 @@ describe("Order Status State Machine", () => {
           ORDER_STATUSES.IN_KITCHEN,
           ORDER_STATUSES.RECEIVED
         ),
-      /Invalid order status transition/
+      /Invalid order transition/
     );
     assert.throws(
       () =>
@@ -52,7 +52,7 @@ describe("Order Status State Machine", () => {
           ORDER_STATUSES.DELIVERED,
           ORDER_STATUSES.IN_KITCHEN
         ),
-      /Invalid order status transition/
+      /Invalid order transition/
     );
   });
 });

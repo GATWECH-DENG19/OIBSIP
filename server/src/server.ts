@@ -20,6 +20,7 @@ import { createAssistantRouter } from "./routes/assistantRoutes";
 import { createAuthRouter } from "./routes/authRoutes";
 import { createOrderRouter } from "./routes/orderRoutes";
 import { OrderPlacementFacade } from "./services/orderPlacementService";
+import { seedIngredients } from "./seed/seedIngredients";
 
 function buildAlertChannel(config: AppEnvConfig): LowStockAlertChannel {
   if (config.smtp.host && config.smtp.user && config.smtp.pass) {
@@ -67,6 +68,7 @@ function closeHttpServer(server: http.Server): Promise<void> {
 async function startServer(): Promise<void> {
   const config = loadEnvConfig();
   await mongoose.connect(config.mongoUri);
+  await seedIngredients(false);
 
   const app = express();
   app.use(cors({ origin: resolveCorsOrigin(config.corsOrigin) }));

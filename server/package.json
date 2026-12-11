@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "ts-node src/server.ts",
     "seed": "ts-node src/seed/seedIngredients.ts",
+    "test": "node --test -r ts-node/register src/__tests__/*.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "start": "node dist/server.js"

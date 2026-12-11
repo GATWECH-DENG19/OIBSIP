@@ -24,6 +24,12 @@ interface TranslationResponse {
 
 type FetchLike = typeof fetch;
 
+class ProviderRequestError extends Error {
+  constructor(public readonly status: number) {
+    super(`Gemini request failed with HTTP ${status}.`);
+  }
+}
+
 const MAX_CHAT_MESSAGE_LENGTH = 2_000;
 const MAX_CHAT_HISTORY = 10;
 const MAX_TRANSLATION_TEXTS = 180;
@@ -31,6 +37,8 @@ const MAX_TRANSLATION_TEXT_LENGTH = 2_000;
 const MAX_TRANSLATION_CHARACTERS = 24_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_REQUESTS_PER_WINDOW = 12;
+const MAX_PROVIDER_ATTEMPTS = 2;
+const PROVIDER_RETRY_DELAY_MS = 500;
 const LANGUAGE_NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} '’()-]*$/u;
 
 const requestWindows = new Map<string, { startedAt: number; count: number }>();
@@ -198,37 +206,71 @@ async function generateContent(
   responseMimeType?: string,
   maxOutputTokens = 1_200
 ): Promise<string> {
-  const response = await fetcher(
-    `https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": config.apiKey ?? "",
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents,
-        generationConfig: {
-          maxOutputTokens,
-          temperature: 0.3,
-          ...(responseMimeType ? { responseMimeType } : {}),
-        },
-      }),
-      signal: AbortSignal.timeout(25_000),
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_PROVIDER_ATTEMPTS; attempt += 1) {
+    try {
+      const response = await fetcher(
+        `https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": config.apiKey ?? "",
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents,
+            generationConfig: {
+              maxOutputTokens,
+              temperature: 0.3,
+              ...(responseMimeType ? { responseMimeType } : {}),
+            },
+          }),
+          signal: AbortSignal.timeout(25_000),
+        }
+      );
+
+      if (response.ok) {
+        const payload: unknown = await response.json();
+        const text = readCandidateText(payload);
+        if (!text) {
+          throw new Error("Gemini returned an empty response.");
+        }
+        return text;
+      }
+
+      if (
+        attempt < MAX_PROVIDER_ATTEMPTS &&
+        (response.status === 429 || response.status >= 500)
+      ) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, PROVIDER_RETRY_DELAY_MS * attempt)
+        );
+        continue;
+      }
+
+      throw new ProviderRequestError(response.status);
+    } catch (error) {
+      lastError = error;
+      if (
+        error instanceof ProviderRequestError &&
+        error.status !== 429 &&
+        error.status < 500
+      ) {
+        throw error;
+      }
+      if (attempt < MAX_PROVIDER_ATTEMPTS) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, PROVIDER_RETRY_DELAY_MS * attempt)
+        );
+      }
     }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Gemini request failed with HTTP ${response.status}.`);
   }
 
-  const payload: unknown = await response.json();
-  const text = readCandidateText(payload);
-  if (!text) {
-    throw new Error("Gemini returned an empty response.");
-  }
-  return text;
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("Gemini request failed.");
 }
 
 export function createAssistantRouter(

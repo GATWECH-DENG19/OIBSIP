@@ -140,3 +140,39 @@ describe("Assistant chat language preference", () => {
     }
   });
 });
+
+describe("Assistant provider retries", () => {
+  it("retries transient provider failures once", async () => {
+    let providerCalls = 0;
+    const fetcher: typeof fetch = async () => {
+      providerCalls += 1;
+      if (providerCalls === 1) {
+        return new Response("temporary failure", { status: 503 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: "Retry succeeded" }] } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    };
+    const server = await startTestServer("configured-test-key", fetcher);
+
+    try {
+      const response = await fetch(`${getServerUrl(server)}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language: "English",
+          message: "How do I order?",
+        }),
+      });
+
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { reply: "Retry succeeded" });
+      assert.equal(providerCalls, 2);
+    } finally {
+      await closeTestServer(server);
+    }
+  });
+});

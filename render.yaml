@@ -2,9 +2,10 @@ services:
   - type: web
     name: pizzapulse-server
     runtime: docker
-    rootDir: server
-    dockerfilePath: Dockerfile
+    rootDir: .
+    dockerfilePath: ./Dockerfile
     plan: free
+    healthCheckPath: /health
     envVars:
       - key: NODE_ENV
         value: production
@@ -15,4 +16,4 @@ services:
       - key: JWT_SECRET
         sync: false
       - key: CORS_ORIGIN
-        value: http://localhost:5173
+        value: https://gatwech-deng19.github.io
