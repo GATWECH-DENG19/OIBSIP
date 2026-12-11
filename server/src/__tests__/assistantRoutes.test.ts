@@ -175,4 +175,31 @@ describe("Assistant provider retries", () => {
       await closeTestServer(server);
     }
   });
+
+  it("returns a local fallback when the provider remains unavailable", async () => {
+    const fetcher: typeof fetch = async () =>
+      new Response("provider unavailable", { status: 503 });
+    const server = await startTestServer("configured-test-key", fetcher);
+
+    try {
+      const response = await fetch(`${getServerUrl(server)}/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language: "English",
+          message: "How do I order?",
+        }),
+      });
+
+      assert.equal(response.status, 200);
+      const payload = (await response.json()) as {
+        reply: string;
+        fallback: boolean;
+      };
+      assert.equal(payload.fallback, true);
+      assert.match(payload.reply, /Choose a pizza/);
+    } finally {
+      await closeTestServer(server);
+    }
+  });
 });

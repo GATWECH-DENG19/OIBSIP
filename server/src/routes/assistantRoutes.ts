@@ -198,6 +198,26 @@ function readCandidateText(payload: unknown): string | null {
   return text || null;
 }
 
+function buildFallbackReply(message: string): string {
+  const normalized = message.toLowerCase();
+
+  if (normalized.includes("track") || normalized.includes("status")) {
+    return "The AI service is temporarily unavailable. Open Live Orders to track your current orders, or call +251929184371 for help.";
+  }
+  if (normalized.includes("custom") || normalized.includes("build")) {
+    return "The AI service is temporarily unavailable. Open Custom Pizza Builder, choose a base, sauce, cheese, and optional vegetables, then add the pizza to your order.";
+  }
+  if (
+    normalized.includes("order") ||
+    normalized.includes("checkout") ||
+    normalized.includes("pay")
+  ) {
+    return "The AI service is temporarily unavailable. Choose a pizza, add it to your cart, enter your delivery address, and use the Razorpay checkout button.";
+  }
+
+  return "The AI service is temporarily unavailable. Browse the menu or open Custom Pizza Builder to order. For direct help, call +251929184371.";
+}
+
 async function generateContent(
   config: AssistantConfig,
   fetcher: FetchLike,
@@ -323,8 +343,9 @@ export function createAssistantRouter(
       response.status(200).json({ reply });
     } catch (error) {
       console.error("POST /api/assistant/chat failed:", error);
-      response.status(502).json({
-        message: "The AI assistant could not respond. Please try again shortly.",
+      response.status(200).json({
+        reply: buildFallbackReply(chatRequest.messages.at(-1)?.text ?? ""),
+        fallback: true,
       });
     }
   });
